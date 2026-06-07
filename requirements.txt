@@ -1,0 +1,7 @@
+# requirements.txt — Dependensi Project DES
+#
+# PENTING: Hanya Flask yang diperlukan.
+# TIDAK ada library kriptografi (pycryptodome, cryptography, dll.)
+# karena implementasi DES dilakukan MANUAL.
+
+flask>=2.3.0

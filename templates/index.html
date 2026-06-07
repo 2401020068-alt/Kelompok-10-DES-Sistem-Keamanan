@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DES Cipher — Sistem Keamanan</title>
+
+  <!-- Google Fonts: JetBrains Mono (monospace kode) + DM Sans (UI) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=DM+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- CSS utama aplikasi -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+
+<body>
+
+  <!-- ================================================================
+       HEADER — Judul dan informasi singkat aplikasi
+  ================================================================ -->
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="header-brand">
+        <span class="brand-icon" aria-hidden="true">⬡</span>
+        <div>
+          <h1 class="brand-title">DES Cipher</h1>
+          <p class="brand-sub">Data Encryption Standard — Implementasi Manual</p>
+        </div>
+      </div>
+      <!-- Badge informasi singkat algoritma -->
+      <div class="header-badges">
+        <span class="badge">16 Ronde</span>
+        <span class="badge">56-bit Key</span>
+        <span class="badge badge-accent">Feistel Network</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================================================================
+       MAIN LAYOUT — Dua kolom: Input (kiri) + Detail Kriptografi (kanan)
+  ================================================================ -->
+  <main class="layout">
+
+    <!-- ============================================================
+         PANEL KIRI — Form Input & Output
+    ============================================================ -->
+    <section class="panel" id="panel-input">
+
+      <div class="panel-header">
+        <span class="panel-tag">INPUT / OUTPUT</span>
+      </div>
+
+      <!-- ── Plaintext Input ── -->
+      <div class="field">
+        <div class="field-labelrow">
+          <label class="field-label" for="input-plaintext">Plaintext</label>
+          <span class="field-hint">Teks yang akan dienkripsi</span>
+        </div>
+        <textarea
+          id="input-plaintext"
+          class="field-textarea"
+          placeholder="Masukkan teks di sini..."
+          rows="3"
+          spellcheck="false"
+          autocomplete="off"
+        ></textarea>
+        <!-- Counter karakter dan blok, diperbarui real-time -->
+        <div class="field-meta" id="pt-meta">
+          <span>0 karakter</span>
+          <span>0 blok × 64-bit</span>
+        </div>
+      </div>
+
+      <!-- ── Key Input ── -->
+      <div class="field">
+        <div class="field-labelrow">
+          <label class="field-label" for="input-key">Kunci (Key)</label>
+          <span class="field-hint">Tepat 8 karakter = 64-bit</span>
+        </div>
+        <input
+          id="input-key"
+          type="text"
+          class="field-input field-key"
+          placeholder="MYKEY123"
+          maxlength="8"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <!-- Indikator visual panjang key: 8 kotak kecil -->
+        <div class="key-indicator" id="key-indicator" aria-label="Indikator panjang key">
+          <!-- 8 kotak dibuat oleh JavaScript saat halaman dimuat -->
+        </div>
+        <div class="field-meta" id="key-meta">
+          <span id="key-length-text">0 / 8 karakter</span>
+          <span id="key-status" class="key-status">Belum lengkap</span>
+        </div>
+      </div>
+
+      <!-- ── Error Banner — muncul jika ada error ── -->
+      <div
+        id="error-banner"
+        class="error-banner"
+        role="alert"
+        aria-live="polite"
+        hidden
+      >
+        <span class="error-icon" aria-hidden="true">!</span>
+        <span id="error-text">Pesan error</span>
+      </div>
+
+      <!-- ── Tombol Aksi ── -->
+      <div class="action-row">
+        <button
+          id="btn-encrypt"
+          class="btn btn-primary"
+          onclick="handleEncrypt()"
+          aria-label="Enkripsi plaintext"
+        >
+          <span aria-hidden="true">▶</span> Enkripsi
+        </button>
+        <button
+          id="btn-decrypt"
+          class="btn btn-secondary"
+          onclick="handleDecrypt()"
+          aria-label="Dekripsi ciphertext"
+        >
+          <span aria-hidden="true">◀</span> Dekripsi
+        </button>
+        <button
+          class="btn btn-ghost"
+          onclick="handleReset()"
+          aria-label="Reset semua field"
+        >
+          Reset
+        </button>
+      </div>
+
+      <!-- ── Output Ciphertext (muncul setelah enkripsi) ── -->
+      <div class="output-section" id="section-ciphertext" hidden>
+        <div class="output-header">
+          <span class="output-label">Ciphertext (Hex)</span>
+          <button class="btn-copy" onclick="copyText('output-ciphertext')" title="Salin">
+            ⎘ Salin
+          </button>
+        </div>
+        <div
+          id="output-ciphertext"
+          class="output-box output-box--cipher"
+          aria-live="polite"
+        >
+          <!-- Diisi JavaScript -->
+        </div>
+      </div>
+
+      <!-- ── Output Plaintext Hasil Dekripsi ── -->
+      <div class="output-section" id="section-decrypted" hidden>
+        <div class="output-header">
+          <span class="output-label">Plaintext (Hasil Dekripsi)</span>
+          <button class="btn-copy" onclick="copyText('output-decrypted')" title="Salin">
+            ⎘ Salin
+          </button>
+        </div>
+        <div
+          id="output-decrypted"
+          class="output-box output-box--plain"
+          aria-live="polite"
+        >
+          <!-- Diisi JavaScript -->
+        </div>
+      </div>
+
+      <!-- ── Statistik Proses ── -->
+      <div class="stats-bar" id="stats-bar" hidden>
+        <div class="stat">
+          <span class="stat-val" id="stat-blocks">—</span>
+          <span class="stat-lbl">Blok</span>
+        </div>
+        <div class="stat-sep"></div>
+        <div class="stat">
+          <span class="stat-val" id="stat-bits">—</span>
+          <span class="stat-lbl">Total Bit</span>
+        </div>
+        <div class="stat-sep"></div>
+        <div class="stat">
+          <span class="stat-val">ECB</span>
+          <span class="stat-lbl">Mode</span>
+        </div>
+        <div class="stat-sep"></div>
+        <div class="stat">
+          <span class="stat-val" id="stat-op">—</span>
+          <span class="stat-lbl">Operasi</span>
+        </div>
+      </div>
+
+    </section><!-- /panel-input -->
+
+
+    <!-- ============================================================
+         PANEL KANAN — Detail Kriptografi DES
+    ============================================================ -->
+    <section class="panel" id="panel-detail">
+
+      <div class="panel-header">
+        <span class="panel-tag">DETAIL KRIPTOGRAFI</span>
+      </div>
+
+      <!-- Tab Navigation -->
+      <div class="tab-nav" role="tablist" aria-label="Detail kriptografi">
+        <button
+          class="tab-btn active"
+          role="tab"
+          aria-selected="true"
+          aria-controls="tab-subkeys"
+          id="tab-btn-subkeys"
+          onclick="switchTab(event, 'tab-subkeys')"
+        >
+          16 Subkey
+        </button>
+        <button
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
+          aria-controls="tab-rounds"
+          id="tab-btn-rounds"
+          onclick="switchTab(event, 'tab-rounds')"
+        >
+          16 Ronde
+        </button>
+        <button
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
+          aria-controls="tab-info"
+          id="tab-btn-info"
+          onclick="switchTab(event, 'tab-info')"
+        >
+          Cara Kerja
+        </button>
+      </div>
+
+      <!-- ── Tab Panel 1: 16 Subkey ── -->
+      <div id="tab-subkeys" class="tab-panel active" role="tabpanel">
+
+        <!-- Placeholder: tampil sebelum ada data -->
+        <div class="placeholder" id="placeholder-subkeys">
+          <div class="placeholder-icon" aria-hidden="true">⬡</div>
+          <p>
+            Jalankan <strong>Enkripsi</strong> atau <strong>Dekripsi</strong><br />
+            untuk melihat 16 subkey yang dihasilkan dari master key.
+          </p>
+        </div>
+
+        <!-- Konten tabel subkey -->
+        <div id="content-subkeys" hidden>
+          <p class="tab-desc">
+            Key schedule menghasilkan <strong>16 subkey 48-bit</strong> dari master key 64-bit
+            melalui PC-1 → split C,D → 16× circular shift → PC-2.
+          </p>
+          <div class="table-wrap">
+            <table class="data-table" id="table-subkeys">
+              <thead>
+                <tr>
+                  <th>Ronde</th>
+                  <th>Subkey K<sub>i</sub> (Hex)</th>
+                  <th>Shift</th>
+                  <th>Panjang</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-subkeys">
+                <!-- Baris diisi oleh script.js -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Tab Panel 2: 16 Ronde Feistel ── -->
+      <div id="tab-rounds" class="tab-panel" role="tabpanel" hidden>
+
+        <div class="placeholder" id="placeholder-rounds">
+          <div class="placeholder-icon" aria-hidden="true">⬡</div>
+          <p>
+            Jalankan <strong>Enkripsi</strong> atau <strong>Dekripsi</strong><br />
+            untuk melihat detail setiap ronde Feistel (blok pertama).
+          </p>
+        </div>
+
+        <div id="content-rounds" hidden>
+          <p class="tab-desc">
+            Rumus tiap ronde:
+            <code>L<sub>i</sub> = R<sub>i-1</sub></code> &nbsp;dan&nbsp;
+            <code>R<sub>i</sub> = L<sub>i-1</sub> ⊕ f(R<sub>i-1</sub>, K<sub>i</sub>)</code>.
+            Data di bawah menampilkan ronde pada blok pertama.
+          </p>
+          <div class="table-wrap">
+            <table class="data-table" id="table-rounds">
+              <thead>
+                <tr>
+                  <th>Ronde</th>
+                  <th>L<sub>i</sub> (Hex)</th>
+                  <th>R<sub>i</sub> (Hex)</th>
+                  <th>K<sub>i</sub> (Hex)</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-rounds">
+                <!-- Baris diisi oleh script.js -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Tab Panel 3: Cara Kerja DES ── -->
+      <div id="tab-info" class="tab-panel" role="tabpanel" hidden>
+        <div class="info-scroll">
+
+          <!-- Langkah-langkah DES -->
+          <div class="info-section">
+            <h3 class="info-heading">Alur Enkripsi DES</h3>
+            <ol class="steps-list">
+              <li class="step">
+                <span class="step-badge">01</span>
+                <div class="step-body">
+                  <strong>Initial Permutation (IP)</strong>
+                  <p>Plaintext 64-bit dipermutasi sesuai tabel IP standar FIPS 46-3.</p>
+                </div>
+              </li>
+              <li class="step">
+                <span class="step-badge">02</span>
+                <div class="step-body">
+                  <strong>Key Schedule</strong>
+                  <p>Key 64-bit → PC-1 → 56-bit → dibagi C₀ (28-bit) dan D₀ (28-bit) → 16× shift + PC-2 → K₁…K₁₆ (48-bit).</p>
+                </div>
+              </li>
+              <li class="step">
+                <span class="step-badge">03</span>
+                <div class="step-body">
+                  <strong>Split L₀ dan R₀</strong>
+                  <p>Hasil IP dibagi dua: L₀ = 32-bit kiri, R₀ = 32-bit kanan.</p>
+                </div>
+              </li>
+              <li class="step">
+                <span class="step-badge">04</span>
+                <div class="step-body">
+                  <strong>16 Ronde Feistel</strong>
+                  <p>Tiap ronde i: <code>L<sub>i</sub> = R<sub>i-1</sub></code>, <code>R<sub>i</sub> = L<sub>i-1</sub> ⊕ f(R<sub>i-1</sub>, K<sub>i</sub>)</code>.</p>
+                </div>
+              </li>
+              <li class="step">
+                <span class="step-badge">05</span>
+                <div class="step-body">
+                  <strong>Fungsi f(R, K)</strong>
+                  <p>E-box: 32→48 bit → XOR K<sub>i</sub> → 8 S-Box (48→32 bit) → P-Box (32→32 bit).</p>
+                </div>
+              </li>
+              <li class="step">
+                <span class="step-badge">06</span>
+                <div class="step-body">
+                  <strong>Final Permutation (FP)</strong>
+                  <p>Gabungkan R₁₆ + L₁₆ (dibalik!) → terapkan FP (inverse IP) → ciphertext 64-bit.</p>
+                </div>
+              </li>
+            </ol>
+          </div>
+
+          <!-- Properti algoritma -->
+          <div class="info-section">
+            <h3 class="info-heading">Properti Algoritma</h3>
+            <dl class="props-grid">
+              <div class="prop-row"><dt>Ukuran blok</dt><dd class="mono">64 bit</dd></div>
+              <div class="prop-row"><dt>Key efektif</dt><dd class="mono">56 bit</dd></div>
+              <div class="prop-row"><dt>Jumlah ronde</dt><dd class="mono">16</dd></div>
+              <div class="prop-row"><dt>Struktur</dt><dd class="mono">Feistel Network</dd></div>
+              <div class="prop-row"><dt>Confusion</dt><dd class="mono">S-Box (non-linear)</dd></div>
+              <div class="prop-row"><dt>Diffusion</dt><dd class="mono">IP, E-box, P-Box</dd></div>
+              <div class="prop-row"><dt>Mode enkripsi</dt><dd class="mono">ECB</dd></div>
+              <div class="prop-row"><dt>Dekripsi</dt><dd class="mono">Subkey dibalik K₁₆→K₁</dd></div>
+            </dl>
+          </div>
+
+          <!-- Catatan keamanan -->
+          <div class="info-section info-warning">
+            <h3 class="info-heading">⚠ Catatan Keamanan</h3>
+            <p>
+              DES sudah <strong>tidak aman</strong> untuk produksi — key 56-bit dapat
+              di-brute-force dalam hitungan jam. Standar modern menggunakan
+              <strong>AES-256</strong>. Project ini murni untuk tujuan
+              <strong>pembelajaran kriptografi</strong>.
+            </p>
+          </div>
+
+        </div><!-- /info-scroll -->
+      </div><!-- /tab-info -->
+
+    </section><!-- /panel-detail -->
+
+  </main>
+
+  <!-- ================================================================
+       FOOTER
+  ================================================================ -->
+  <footer class="site-footer">
+    <p>
+      Implementasi DES Manual &nbsp;·&nbsp;
+      Mata Kuliah Sistem Keamanan 2026 &nbsp;·&nbsp;
+      <span class="mono">Python + Flask</span>
+    </p>
+  </footer>
+
+  <!-- ================================================================
+       LOADING OVERLAY — tampil saat request ke server
+  ================================================================ -->
+  <div id="loading-overlay" class="loading-overlay" hidden aria-live="assertive" aria-label="Sedang memproses">
+    <div class="loading-box">
+      <div class="loading-spinner" aria-hidden="true"></div>
+      <span id="loading-text">Memproses enkripsi...</span>
+    </div>
+  </div>
+
+  <!-- JavaScript utama -->
+  <script src="{{ url_for('static', filename='script.js') }}"></script>
+
+</body>
+</html>
